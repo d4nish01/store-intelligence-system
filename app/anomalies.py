@@ -63,15 +63,15 @@ def _check_billing_queue_spike(store_id: str, db: Session) -> Optional[AnomalyIt
 
 def _check_conversion_drop(store_id: str, db: Session) -> Optional[AnomalyItem]:
     """Detect significant conversion rate drop vs 7-day baseline."""
-    # Count distinct days with POS data
-    from sqlalchemy import cast, Date
-    daily_counts = (
-        db.query(func.count(PosTransaction.transaction_id))
+    # Count distinct days with POS data: a baseline is a history of days,
+    # not a pile of transactions from a single afternoon.
+    days_with_pos = (
+        db.query(func.count(func.distinct(func.date(PosTransaction.timestamp))))
         .filter(PosTransaction.store_id == store_id)
         .scalar()
     ) or 0
 
-    if daily_counts < 5:
+    if days_with_pos < CONVERSION_DROP_MIN_SESSIONS:
         return AnomalyItem(
             type="CONVERSION_DROP",
             severity=Severity.INFO,
