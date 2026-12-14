@@ -528,7 +528,7 @@ Four anomaly types are detected on demand when `GET /stores/{id}/anomalies` is c
 | Anomaly               | Detection Logic                                                    |
 |-----------------------|--------------------------------------------------------------------|
 | `BILLING_QUEUE_SPIKE` | Latest `queue_depth` from events > `queue_spike_depth` threshold   |
-| `CONVERSION_DROP`     | Current window conversion rate < (prior window rate × (1 − drop_threshold)) |
+| `CONVERSION_DROP`     | Today's POS purchases < half the average of the previous 6 days, evaluated only once the store has at least 14 distinct days of POS history (before that it returns an `INFO` "insufficient baseline" item) |
 | `DEAD_ZONE`           | A product zone with no ZONE_ENTER events in `dead_zone_minutes`    |
 | `STALE_FEED`          | No events of any type for this store in `stale_feed_minutes`       |
 
