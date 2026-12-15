@@ -5,11 +5,10 @@ from datetime import datetime, timezone, timedelta
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import __version__
+from app import __version__, settings
 from app.database import EventModel, check_db
 from app.models import HealthResponse, StoreHealth
 
-STALE_FEED_MINUTES = 10
 _start_time = time.time()
 
 
@@ -28,7 +27,9 @@ def get_health(db: Session) -> tuple[HealthResponse, int]:
 
     # Collect per-store last event timestamp
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    stale_cutoff = now - timedelta(minutes=STALE_FEED_MINUTES)
+    stale_cutoff = now - timedelta(
+        minutes=settings.anomaly_setting("stale_feed_minutes")
+    )
 
     store_rows = (
         db.query(EventModel.store_id, func.max(EventModel.timestamp))
@@ -58,3 +59,5 @@ def get_health(db: Session) -> tuple[HealthResponse, int]:
         uptime_seconds=round(uptime, 2),
         stores=stores,
     ), 200
+
+# The stale-feed window is read from config/settings.yaml.
