@@ -20,6 +20,9 @@ ENV_VAR = "STORE_INTELLIGENCE_SETTINGS"
 
 # Same defaults the anomaly checks used when they were hardcoded.
 FALLBACKS: dict[str, dict[str, int]] = {
+    "ingestion": {
+        "max_batch_size": 500,
+    },
     "anomalies": {
         "queue_spike_depth": 5,
         "stale_feed_minutes": 10,
@@ -49,6 +52,11 @@ def setting(section: str, key: str) -> Any:
     section_values = _load(str(settings_path())).get(section)
     value = section_values.get(key) if isinstance(section_values, dict) else None
     return value if value is not None else FALLBACKS[section][key]
+
+
+def ingestion_setting(key: str) -> int:
+    """An integer ingestion limit, e.g. max_batch_size."""
+    return int(setting("ingestion", key))
 
 
 def anomaly_setting(key: str) -> int:
