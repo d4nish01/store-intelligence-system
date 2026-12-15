@@ -728,6 +728,11 @@ def run_pipeline(args) -> int:
     min_conf = min_conf_arg or settings.get("min_confidence", 0.25)
 
     # Shared identity manager
+    # NOTE: settings.yaml documents these windows as session.reentry_window_minutes
+    # (30 minutes) and deduplication.entry_camera_window_seconds (4 seconds). This
+    # pipeline reads the top-level keys below instead, so the documented values are
+    # ignored and the fallbacks apply. tests/test_settings_lookup_contract.py pins
+    # the current paths so any change to them has to be deliberate.
     identity_mgr = VisitorIdentityManager(
         store_id=store_id,
         reentry_window_sec=settings.get("reentry_window_sec", 3600.0),
@@ -787,6 +792,8 @@ def run_pipeline(args) -> int:
         "CAM_ENTRY_02",
     )
 
+    # See the note above: the YAML's deduplication.entry_camera_window_seconds is
+    # not what this lookup reads.
     all_events = merge_entry_events(
         all_events,
         primary_camera_id=primary_cam,
@@ -830,3 +837,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+# The window lookups above are pinned by tests/test_settings_lookup_contract.py.
