@@ -11,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from app import settings
 from app.database import get_db, init_db
 from app.ingestion import ingest_events
 from app.metrics import compute_metrics
@@ -114,7 +115,7 @@ async def ingest_endpoint(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    """Accept a batch of up to 500 events. Validates individually; partial success supported."""
+    """Accept a batch up to the configured limit. Validates individually; partial success supported."""
     trace_id = getattr(request.state, "trace_id", "")
     try:
         body: Any = await request.json()
@@ -137,10 +138,15 @@ async def ingest_endpoint(
             content=_error_body("INVALID_BODY", "\"events\" must be a list", trace_id),
         )
 
-    if len(raw_events) > 500:
+    batch_limit = settings.ingestion_setting("max_batch_size")
+    if len(raw_events) > batch_limit:
         return JSONResponse(
             status_code=400,
-            content=_error_body("BATCH_TOO_LARGE", "Batch size must not exceed 500 events", trace_id),
+            content=_error_body(
+                "BATCH_TOO_LARGE",
+                f"Batch size must not exceed {batch_limit} events",
+                trace_id,
+            ),
         )
 
     result = ingest_events(raw_events, db)
@@ -180,3 +186,5 @@ def anomalies_endpoint(id: str, db: Session = Depends(get_db)):
 def health_endpoint(db: Session = Depends(get_db)):
     result, status_code = get_health(db)
     return JSONResponse(content=result.model_dump(mode="json"), status_code=status_code)
+
+# The ingest limit is read from config/settings.yaml on each request.
