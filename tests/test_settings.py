@@ -72,3 +72,35 @@ def test_configured_queue_depth_changes_the_anomaly(client, tmp_path, monkeypatc
 
 
 # A configured value has to reach the running check, not just the loader.
+
+
+def test_batch_limit_comes_from_settings(client, tmp_path, monkeypatch):
+    path = write_settings(tmp_path, "ingestion:\n  max_batch_size: 2\n")
+    monkeypatch.setenv(settings.ENV_VAR, str(path))
+    settings.clear_cache()
+
+    events = [
+        make_event(store_id="STORE_SETTINGS_BATCH", visitor_id=f"VIS_{i}")
+        for i in range(3)
+    ]
+    response = client.post("/events/ingest", json={"events": events})
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "BATCH_TOO_LARGE"
+    assert "2 events" in response.json()["error"]["message"]
+
+
+def test_batch_model_follows_the_same_limit(tmp_path, monkeypatch):
+    from pydantic import ValidationError
+
+    from app.models import EventBatchIn
+
+    path = write_settings(tmp_path, "ingestion:\n  max_batch_size: 1\n")
+    monkeypatch.setenv(settings.ENV_VAR, str(path))
+    settings.clear_cache()
+
+    EventBatchIn(events=[{}])
+    with pytest.raises(ValidationError):
+        EventBatchIn(events=[{}, {}])
+
+# A configured limit has to reach the endpoint and the model, not just the loader.
