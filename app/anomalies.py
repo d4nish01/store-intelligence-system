@@ -6,13 +6,13 @@ from typing import Optional
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app import settings
 from app.database import EventModel, PosTransaction
 from app.models import AnomaliesResponse, AnomalyItem, Severity
 
-BILLING_QUEUE_WARN_THRESHOLD = 5
-BILLING_QUEUE_CRITICAL_THRESHOLD = 8
-STALE_FEED_MINUTES = 10
-DEAD_ZONE_MINUTES = 30
+# config/settings.yaml defines the warn depth only; the critical level keeps the
+# same three-customer margin it had when both values were hardcoded.
+BILLING_QUEUE_CRITICAL_MARGIN = 3
 CONVERSION_DROP_MIN_SESSIONS = 14  # need at least 2 weeks of daily data
 
 
@@ -43,10 +43,13 @@ def _check_billing_queue_spike(store_id: str, db: Session) -> Optional[AnomalyIt
     except (json.JSONDecodeError, ValueError, TypeError):
         return None
 
-    if queue_depth >= BILLING_QUEUE_CRITICAL_THRESHOLD:
+    warn_depth = settings.anomaly_setting("queue_spike_depth")
+    critical_depth = warn_depth + BILLING_QUEUE_CRITICAL_MARGIN
+
+    if queue_depth >= critical_depth:
         severity = Severity.CRITICAL
         msg = f"Billing queue depth is critically high: {queue_depth} customers waiting."
-    elif queue_depth >= BILLING_QUEUE_WARN_THRESHOLD:
+    elif queue_depth >= warn_depth:
         severity = Severity.WARN
         msg = f"Billing queue depth elevated: {queue_depth} customers waiting."
     else:
@@ -121,8 +124,9 @@ def _check_conversion_drop(store_id: str, db: Session) -> Optional[AnomalyItem]:
 
 def _check_dead_zones(store_id: str, db: Session) -> list[AnomalyItem]:
     """Detect zones with no ZONE_ENTER events in last 30 minutes."""
+    dead_zone_minutes = settings.anomaly_setting("dead_zone_minutes")
     now = _utc_now()
-    cutoff = now - timedelta(minutes=DEAD_ZONE_MINUTES)
+    cutoff = now - timedelta(minutes=dead_zone_minutes)
 
     # All known zones from event history
     all_zones = set(
@@ -162,7 +166,7 @@ def _check_dead_zones(store_id: str, db: Session) -> list[AnomalyItem]:
         anomalies.append(AnomalyItem(
             type="DEAD_ZONE",
             severity=Severity.WARN,
-            message=f"Zone '{zone}' has had no visitor entries in the last {DEAD_ZONE_MINUTES} minutes.",
+            message=f"Zone '{zone}' has had no visitor entries in the last {dead_zone_minutes} minutes.",
             suggested_action="Check product placement, signage, or camera coverage for this zone.",
             detected_at=datetime.now(timezone.utc),
         ))
@@ -182,7 +186,7 @@ def _check_stale_feed(store_id: str, db: Session) -> Optional[AnomalyItem]:
 
     now = _utc_now()
     lag = now - last_ts
-    if lag > timedelta(minutes=STALE_FEED_MINUTES):
+    if lag > timedelta(minutes=settings.anomaly_setting("stale_feed_minutes")):
         minutes_ago = int(lag.total_seconds() / 60)
         return AnomalyItem(
             type="STALE_FEED",
@@ -213,3 +217,5 @@ def detect_anomalies(store_id: str, db: Session) -> AnomaliesResponse:
         anomalies.append(stale)
 
     return AnomaliesResponse(store_id=store_id, anomalies=anomalies)
+
+# Thresholds come from config/settings.yaml through app/settings.py.
