@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app import settings
+
 
 class EventType(str, Enum):
     ENTRY = "ENTRY"
@@ -61,14 +63,15 @@ class EventIn(BaseModel):
 
 
 class EventBatchIn(BaseModel):
-    events: list[dict[str, Any]] = Field(..., max_length=500)
+    events: list[dict[str, Any]] = Field(...)
 
     @model_validator(mode="before")
     @classmethod
     def check_batch_size(cls, values: dict) -> dict:
         events = values.get("events", [])
-        if len(events) > 500:
-            raise ValueError("Batch size must not exceed 500 events")
+        limit = settings.ingestion_setting("max_batch_size")
+        if len(events) > limit:
+            raise ValueError(f"Batch size must not exceed {limit} events")
         return values
 
 
@@ -152,3 +155,5 @@ class HealthResponse(BaseModel):
     version: str
     uptime_seconds: float
     stores: dict[str, StoreHealth]
+
+# Field limits come from config/settings.yaml through app/settings.py.
